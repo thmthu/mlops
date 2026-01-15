@@ -4,11 +4,11 @@ import logging
 # Project configuration
 PROJECT_ID = "fiery-bay-480409-s5"
 REGION = "us-central1"
-REPOSITORY = "vertex-ai-pipeline-example"
+REPOSITORY = "vertex-pipeline"
 IMAGE_NAME = "training"
 IMAGE_TAG = "latest"
 
-BASE_IMAGE = "us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training"
+BASE_IMAGE = "us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-pipeline/training"
 
 # TODO: Define BUCKET_NAME variable
 # Example: BUCKET_NAME = "gs://housing_2505"
@@ -16,7 +16,7 @@ BUCKET_NAME = "gs://housing_2505"
 
 
 @component(
-    base_image="us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training",
+    base_image="us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-pipeline/training",
     output_component_file="data_ingestion.yaml"
 )
 def data_ingestion(

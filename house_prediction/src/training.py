@@ -4,7 +4,7 @@ import logging
 # Project configuration
 PROJECT_ID = "fiery-bay-480409-s5"
 REGION = "us-central1"
-REPOSITORY = "vertex-ai-pipeline-example"
+REPOSITORY = "vertex-pipeline"
 IMAGE_NAME = "training"
 IMAGE_TAG = "latest"
 

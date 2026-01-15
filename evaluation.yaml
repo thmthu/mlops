@@ -116,7 +116,7 @@ deploymentSpec:
           \ f.write(html_content)\n\n        logging.info(f\"Evaluation report saved\
           \ to: {html.path}\")\n\n    except Exception as e:\n        logging.error(f\"\
           Error in evaluation: {str(e)}\")\n        raise\n\n"
-        image: us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training:latest
+        image: us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-pipeline/training:latest
 pipelineInfo:
   name: evaluation
 root:

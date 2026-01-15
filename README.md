@@ -199,7 +199,7 @@ Key points about this Dockerfile:
 ```powershell
 $PROJECT_ID="your-project-id"
 $REGION="europe-west1"
-$REPOSITORY="vertex-ai-pipeline-example"
+$REPOSITORY="vertex-pipeline"
 $IMAGE_NAME="training"
 $IMAGE_TAG="latest"
 ```

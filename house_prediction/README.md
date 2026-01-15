@@ -28,7 +28,7 @@ BUCKET_NAME = "gs://housing_2505"
 
 #### In all component files (`data_ingestion.py`, `preprocessing.py`, `training.py`, `evaluation.py`):
 ```python
-BASE_IMAGE = "europe-west1-docker.pkg.dev/your-project-id/vertex-ai-pipeline-example/training:latest"
+BASE_IMAGE = "europe-west1-docker.pkg.dev/your-project-id/vertex-pipeline/training:latest"
 BUCKET_NAME = "gs://housing_2505"  # Only needed in data_ingestion.py
 ```
 
@@ -38,7 +38,7 @@ BUCKET_NAME = "gs://housing_2505"  # Only needed in data_ingestion.py
 # Set environment variables
 $PROJECT_ID="your-project-id"
 $REGION="europe-west1"
-$REPOSITORY="vertex-ai-pipeline-example"
+$REPOSITORY="vertex-pipeline"
 $IMAGE_NAME="training"
 $IMAGE_TAG="latest"
 

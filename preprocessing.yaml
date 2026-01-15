@@ -78,7 +78,7 @@ deploymentSpec:
           )\n        logging.info(f\"Final shape: {df_processed.shape}\")\n\n    except\
           \ Exception as e:\n        logging.error(f\"Error in preprocessing: {str(e)}\"\
           )\n        raise\n\n"
-        image: us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training:latest
+        image: us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-pipeline/training:latest
 pipelineInfo:
   name: preprocessing
 root:
