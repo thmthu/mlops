@@ -1,0 +1,179 @@
+# PIPELINE DEFINITION
+# Name: evaluation
+# Inputs:
+#    model: system.Model
+#    preprocessed_dataset: system.Dataset
+# Outputs:
+#    evaluation-metrics: system.Metrics
+#    html: system.HTML
+#    metrics: system.Metrics
+components:
+  comp-evaluation:
+    executorLabel: exec-evaluation
+    inputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+          description: Input trained model
+        preprocessed_dataset:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+          description: Input preprocessed dataset
+    outputDefinitions:
+      artifacts:
+        html:
+          artifactType:
+            schemaTitle: system.HTML
+            schemaVersion: 0.0.1
+        metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-evaluation:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - evaluation
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.7.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef evaluation(\n    model: Input[Model],\n    preprocessed_dataset:\
+          \ Input[Dataset],\n    metrics: Output[Metrics],\n    html: Output[HTML]\n\
+          ):\n    \"\"\"\n    Evaluates the model's performance and generates visualizations.\n\
+          \n    Args:\n        model: Input trained model\n        preprocessed_dataset:\
+          \ Input preprocessed dataset\n        metrics: Output artifact for evaluation\
+          \ metrics\n        html: Output artifact for visualization HTML\n    \"\"\
+          \"\n    import pandas as pd\n    import joblib\n    import matplotlib.pyplot\
+          \ as plt\n    import seaborn as sns\n    from sklearn.metrics import mean_squared_error,\
+          \ r2_score, mean_absolute_error\n    import logging\n    import base64\n\
+          \    from io import BytesIO\n\n    try:\n        logging.info(\"Starting\
+          \ model evaluation...\")\n\n        # 1. Load the model and dataset\n  \
+          \      rf_model = joblib.load(model.path)\n        df = pd.read_csv(preprocessed_dataset.path)\n\
+          \        logging.info(f\"Loaded model and dataset with {len(df)} rows\"\
+          )\n\n        # 2. Make predictions\n        X = df.drop('price', axis=1)\n\
+          \        y_true = df['price']\n        y_pred = rf_model.predict(X)\n  \
+          \      logging.info(f\"Generated predictions for {len(y_pred)} samples\"\
+          )\n\n        # 3. Calculate metrics\n        mse = mean_squared_error(y_true,\
+          \ y_pred)\n        rmse = mean_squared_error(y_true, y_pred, squared=False)\n\
+          \        mae = mean_absolute_error(y_true, y_pred)\n        r2 = r2_score(y_true,\
+          \ y_pred)\n\n        # 4. Save the metrics.\n        metrics.log_metric(\"\
+          evaluation_mse\", mse)\n        metrics.log_metric(\"evaluation_rmse\",\
+          \ rmse)\n        metrics.log_metric(\"evaluation_mae\", mae)\n        metrics.log_metric(\"\
+          evaluation_r2_score\", r2)\n\n        logging.info(f\"Evaluation MSE: {mse:.2f}\"\
+          )\n        logging.info(f\"Evaluation RMSE: {rmse:.2f}\")\n        logging.info(f\"\
+          Evaluation MAE: {mae:.2f}\")\n        logging.info(f\"Evaluation R2: {r2:.4f}\"\
+          )\n\n        # 5. Create visualizations - Actual vs Predicted plot\n   \
+          \     plt.figure(figsize=(10, 6))\n        plt.scatter(y_true, y_pred, alpha=0.5,\
+          \ edgecolors='k', linewidths=0.5)\n        plt.plot([y_true.min(), y_true.max()],\
+          \ [y_true.min(), y_true.max()], 'r--', lw=2)\n        plt.xlabel('Actual\
+          \ Price', fontsize=12)\n        plt.ylabel('Predicted Price', fontsize=12)\n\
+          \        plt.title('Model Performance: Actual vs Predicted House Prices',\
+          \ fontsize=14)\n        plt.grid(True, alpha=0.3)\n\n        # Save plot\
+          \ to base64 string\n        buffer = BytesIO()\n        plt.savefig(buffer,\
+          \ format='png', bbox_inches='tight')\n        buffer.seek(0)\n        plot_base64\
+          \ = base64.b64encode(buffer.read()).decode()\n        plt.close()\n\n  \
+          \      # OPTIONAL: 6. Save the HTML report.\n        html_content = f\"\"\
+          \"\n        <html>\n        <head>\n            <title>Model Evaluation\
+          \ Report</title>\n            <style>\n                body {{ font-family:\
+          \ Arial, sans-serif; margin: 20px; }}\n                h1 {{ color: #333;\
+          \ }}\n                .metrics {{ background-color: #f0f0f0; padding: 15px;\
+          \ border-radius: 5px; }}\n                .metric {{ margin: 10px 0; }}\n\
+          \                img {{ max-width: 100%; height: auto; }}\n            </style>\n\
+          \        </head>\n        <body>\n            <h1>House Price Prediction\
+          \ - Model Evaluation Report</h1>\n            <div class=\"metrics\">\n\
+          \                <h2>Performance Metrics</h2>\n                <div class=\"\
+          metric\"><strong>Mean Squared Error (MSE):</strong> {mse:.2f}</div>\n  \
+          \              <div class=\"metric\"><strong>Root Mean Squared Error (RMSE):</strong>\
+          \ {rmse:.2f}</div>\n                <div class=\"metric\"><strong>Mean Absolute\
+          \ Error (MAE):</strong> {mae:.2f}</div>\n                <div class=\"metric\"\
+          ><strong>R\xB2 Score:</strong> {r2:.4f}</div>\n            </div>\n    \
+          \        <h2>Actual vs Predicted Prices</h2>\n            <img src=\"data:image/png;base64,{plot_base64}\"\
+          \ alt=\"Actual vs Predicted Plot\">\n        </body>\n        </html>\n\
+          \        \"\"\"\n\n        with open(html.path, 'w') as f:\n           \
+          \ f.write(html_content)\n\n        logging.info(f\"Evaluation report saved\
+          \ to: {html.path}\")\n\n    except Exception as e:\n        logging.error(f\"\
+          Error in evaluation: {str(e)}\")\n        raise\n\n"
+        image: us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training:latest
+pipelineInfo:
+  name: evaluation
+root:
+  dag:
+    outputs:
+      artifacts:
+        evaluation-metrics:
+          artifactSelectors:
+          - outputArtifactKey: metrics
+            producerSubtask: evaluation
+        html:
+          artifactSelectors:
+          - outputArtifactKey: html
+            producerSubtask: evaluation
+        metrics:
+          artifactSelectors:
+          - outputArtifactKey: metrics
+            producerSubtask: evaluation
+    tasks:
+      evaluation:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-evaluation
+        inputs:
+          artifacts:
+            model:
+              componentInputArtifact: model
+            preprocessed_dataset:
+              componentInputArtifact: preprocessed_dataset
+        taskInfo:
+          name: evaluation
+  inputDefinitions:
+    artifacts:
+      model:
+        artifactType:
+          schemaTitle: system.Model
+          schemaVersion: 0.0.1
+        description: Input trained model
+      preprocessed_dataset:
+        artifactType:
+          schemaTitle: system.Dataset
+          schemaVersion: 0.0.1
+        description: Input preprocessed dataset
+  outputDefinitions:
+    artifacts:
+      evaluation-metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+      html:
+        artifactType:
+          schemaTitle: system.HTML
+          schemaVersion: 0.0.1
+      metrics:
+        artifactType:
+          schemaTitle: system.Metrics
+          schemaVersion: 0.0.1
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.7.0
