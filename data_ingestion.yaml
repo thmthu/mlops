@@ -54,7 +54,7 @@ deploymentSpec:
           Dataset saved successfully with {len(df)} rows\")\n\n    except Exception\
           \ as e:\n        logging.error(f\"Error in data ingestion: {str(e)}\")\n\
           \        logging.error(traceback.format_exc())\n        raise\n\n"
-        image: us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training:latest
+        image: us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training
 pipelineInfo:
   name: data-ingestion
 root:

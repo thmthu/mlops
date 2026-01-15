@@ -8,7 +8,7 @@ REPOSITORY = "vertex-ai-pipeline-example"
 IMAGE_NAME = "training"
 IMAGE_TAG = "latest"
 
-BASE_IMAGE = f"{REGION}-docker.pkg.dev/{PROJECT_ID}/{REPOSITORY}/{IMAGE_NAME}:{IMAGE_TAG}"
+BASE_IMAGE = "us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training"
 
 # TODO: Define BUCKET_NAME variable
 # Example: BUCKET_NAME = "gs://housing_2505"
@@ -16,7 +16,7 @@ BUCKET_NAME = "gs://housing_2505"
 
 
 @component(
-    base_image=BASE_IMAGE,
+    base_image="us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training",
     output_component_file="data_ingestion.yaml"
 )
 def data_ingestion(
@@ -34,7 +34,8 @@ def data_ingestion(
     import traceback
     import fsspec
     import logging
-    
+    BUCKET_NAME = "gs://housing_2505"
+
     try:
         logging.info("Starting data ingestion...")
         
