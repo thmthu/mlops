@@ -1,0 +1,351 @@
+{
+  "components": {
+    "comp-evaluation": {
+      "executorLabel": "exec-evaluation",
+      "inputDefinitions": {
+        "artifacts": {
+          "processed_data": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            },
+            "description": "Input processed dataset"
+          },
+          "trained_model": {
+            "artifactType": {
+              "schemaTitle": "system.Model",
+              "schemaVersion": "0.0.1"
+            },
+            "description": "Input trained model artifact"
+          }
+        }
+      },
+      "outputDefinitions": {
+        "artifacts": {
+          "assessment_metrics": {
+            "artifactType": {
+              "schemaTitle": "system.Metrics",
+              "schemaVersion": "0.0.1"
+            }
+          },
+          "report_html": {
+            "artifactType": {
+              "schemaTitle": "system.HTML",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        }
+      }
+    },
+    "comp-load-dataset": {
+      "executorLabel": "exec-load-dataset",
+      "outputDefinitions": {
+        "artifacts": {
+          "output_data": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        }
+      }
+    },
+    "comp-preprocessing": {
+      "executorLabel": "exec-preprocessing",
+      "inputDefinitions": {
+        "artifacts": {
+          "raw_data": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            },
+            "description": "Input dataset from data loading stage"
+          }
+        }
+      },
+      "outputDefinitions": {
+        "artifacts": {
+          "processed_data": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        }
+      }
+    },
+    "comp-training": {
+      "executorLabel": "exec-training",
+      "inputDefinitions": {
+        "artifacts": {
+          "processed_data": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            },
+            "description": "Input preprocessed dataset"
+          }
+        },
+        "parameters": {
+          "model_params": {
+            "description": "Hyperparameters for model training",
+            "parameterType": "STRUCT"
+          }
+        }
+      },
+      "outputDefinitions": {
+        "artifacts": {
+          "trained_model": {
+            "artifactType": {
+              "schemaTitle": "system.Model",
+              "schemaVersion": "0.0.1"
+            }
+          },
+          "training_metrics": {
+            "artifactType": {
+              "schemaTitle": "system.Metrics",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        }
+      }
+    }
+  },
+  "defaultPipelineRoot": "gs://mlops-housing-data-2025/pipeline_artifacts",
+  "deploymentSpec": {
+    "executors": {
+      "exec-evaluation": {
+        "container": {
+          "args": [
+            "--executor_input",
+            "{{$}}",
+            "--function_to_execute",
+            "evaluation"
+          ],
+          "command": [
+            "sh",
+            "-c",
+            "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location 'kfp==2.7.0' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\n",
+            "sh",
+            "-ec",
+            "program_path=$(mktemp -d)\n\nprintf \"%s\" \"$0\" > \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n",
+            "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef evaluation(\n    trained_model: Input[Model],\n    processed_data: Input[Dataset],\n    assessment_metrics: Output[Metrics],\n    report_html: Output[HTML]\n):\n    \"\"\"\n    Comprehensive model evaluation with advanced visualizations.\n\n    This component:\n    - Loads trained model and test data\n    - Generates predictions on full dataset\n    - Computes comprehensive metrics\n    - Creates advanced visualizations (residual plots, distribution plots)\n    - Generates HTML report\n\n    Args:\n        trained_model: Input trained model artifact\n        processed_data: Input processed dataset\n        assessment_metrics: Output metrics artifact\n        report_html: Output HTML report with visualizations\n    \"\"\"\n    import pandas as pd\n    import numpy as np\n    import joblib\n    import matplotlib.pyplot as plt\n    import seaborn as sns\n    import logging\n    import base64\n    from io import BytesIO\n    from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score, mean_absolute_percentage_error\n\n    logger = logging.getLogger(__name__)\n    logging.basicConfig(level=logging.INFO)\n\n    try:\n        logger.info(\"#\" * 70)\n        logger.info(\"MODEL ASSESSMENT PHASE INITIATED\")\n        logger.info(\"#\" * 70)\n\n        # Load model and dataset\n        model = joblib.load(trained_model.path)\n        df = pd.read_csv(processed_data.path)\n        logger.info(f\"Model and dataset loaded successfully\")\n        logger.info(f\"Dataset shape: {df.shape}\")\n\n        # Prepare data for prediction\n        X = df.drop('price', axis=1)\n        y_actual = df['price']\n\n        # Generate predictions\n        logger.info(\"Generating predictions on full dataset...\")\n        y_predicted = model.predict(X)\n\n        # Calculate comprehensive metrics\n        mse_score = mean_squared_error(y_actual, y_predicted)\n        rmse_score = np.sqrt(mse_score)\n        mae_score = mean_absolute_error(y_actual, y_predicted)\n        r2_value = r2_score(y_actual, y_predicted)\n        mape_score = mean_absolute_percentage_error(y_actual, y_predicted) * 100\n\n        # Calculate residuals\n        residuals = y_actual - y_predicted\n\n        # Log metrics\n        assessment_metrics.log_metric(\"test_mse\", float(mse_score))\n        assessment_metrics.log_metric(\"test_rmse\", float(rmse_score))\n        assessment_metrics.log_metric(\"test_mae\", float(mae_score))\n        assessment_metrics.log_metric(\"test_r2\", float(r2_value))\n        assessment_metrics.log_metric(\"test_mape\", float(mape_score))\n\n        logger.info(\"=\" * 70)\n        logger.info(\"PERFORMANCE METRICS\")\n        logger.info(\"=\" * 70)\n        logger.info(f\"MSE: {mse_score:.2f}\")\n        logger.info(f\"RMSE: {rmse_score:.2f}\")\n        logger.info(f\"MAE: {mae_score:.2f}\")\n        logger.info(f\"R\u00b2 Score: {r2_value:.6f}\")\n        logger.info(f\"MAPE: {mape_score:.2f}%\")\n        logger.info(\"=\" * 70)\n\n        # Create visualizations with different style\n        sns.set_style(\"whitegrid\")\n        fig, axes = plt.subplots(2, 2, figsize=(16, 12))\n        fig.suptitle('Model Assessment Dashboard - Housing Price Prediction', \n                     fontsize=18, fontweight='bold', y=0.995)\n\n        # Plot 1: Residual Plot\n        axes[0, 0].scatter(y_predicted, residuals, alpha=0.6, \n                           c=residuals, cmap='coolwarm', edgecolors='black', linewidth=0.5)\n        axes[0, 0].axhline(y=0, color='red', linestyle='--', linewidth=2)\n        axes[0, 0].set_xlabel('Predicted Values', fontsize=12, fontweight='bold')\n        axes[0, 0].set_ylabel('Residuals', fontsize=12, fontweight='bold')\n        axes[0, 0].set_title('Residual Analysis Plot', fontsize=14, fontweight='bold')\n        axes[0, 0].grid(True, alpha=0.4)\n\n        # Plot 2: Predicted vs Actual with density coloring\n        from scipy.stats import gaussian_kde\n        xy = np.vstack([y_actual, y_predicted])\n        z = gaussian_kde(xy)(xy)\n        scatter = axes[0, 1].scatter(y_actual, y_predicted, c=z, s=50, \n                                      cmap='viridis', alpha=0.6, edgecolors='black', linewidth=0.3)\n        axes[0, 1].plot([y_actual.min(), y_actual.max()], \n                        [y_actual.min(), y_actual.max()], \n                        'r--', linewidth=2.5, label='Perfect Prediction')\n        axes[0, 1].set_xlabel('Actual House Prices', fontsize=12, fontweight='bold')\n        axes[0, 1].set_ylabel('Predicted House Prices', fontsize=12, fontweight='bold')\n        axes[0, 1].set_title('Prediction Accuracy Scatter', fontsize=14, fontweight='bold')\n        axes[0, 1].legend(loc='upper left', fontsize=10)\n        axes[0, 1].grid(True, alpha=0.4)\n        plt.colorbar(scatter, ax=axes[0, 1], label='Density')\n\n        # Plot 3: Residual Distribution\n        axes[1, 0].hist(residuals, bins=40, color='skyblue', edgecolor='black', alpha=0.7)\n        axes[1, 0].axvline(x=0, color='red', linestyle='--', linewidth=2)\n        axes[1, 0].set_xlabel('Residual Value', fontsize=12, fontweight='bold')\n        axes[1, 0].set_ylabel('Frequency', fontsize=12, fontweight='bold')\n        axes[1, 0].set_title('Distribution of Prediction Errors', fontsize=14, fontweight='bold')\n        axes[1, 0].grid(True, alpha=0.4, axis='y')\n\n        # Plot 4: Error Percentage Distribution\n        error_percentages = (residuals / y_actual) * 100\n        axes[1, 1].boxplot([error_percentages], vert=True, patch_artist=True,\n                           boxprops=dict(facecolor='lightgreen', alpha=0.7),\n                           medianprops=dict(color='red', linewidth=2),\n                           whiskerprops=dict(linewidth=1.5),\n                           capprops=dict(linewidth=1.5))\n        axes[1, 1].set_ylabel('Error Percentage (%)', fontsize=12, fontweight='bold')\n        axes[1, 1].set_title('Prediction Error Distribution (Box Plot)', fontsize=14, fontweight='bold')\n        axes[1, 1].grid(True, alpha=0.4, axis='y')\n        axes[1, 1].set_xticklabels(['Model Errors'])\n\n        plt.tight_layout()\n\n        # Convert plot to base64\n        buffer = BytesIO()\n        plt.savefig(buffer, format='png', dpi=120, bbox_inches='tight')\n        buffer.seek(0)\n        visualization_base64 = base64.b64encode(buffer.read()).decode('utf-8')\n        plt.close()\n\n        # Generate HTML report with different styling\n        html_content = f\"\"\"\n        <!DOCTYPE html>\n        <html lang=\"en\">\n        <head>\n            <meta charset=\"UTF-8\">\n            <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n            <title>Housing Price Model - Assessment Report</title>\n            <style>\n                * {{\n                    margin: 0;\n                    padding: 0;\n                    box-sizing: border-box;\n                }}\n                body {{\n                    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;\n                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);\n                    padding: 30px;\n                    color: #333;\n                }}\n                .container {{\n                    max-width: 1400px;\n                    margin: 0 auto;\n                    background: white;\n                    border-radius: 15px;\n                    box-shadow: 0 20px 60px rgba(0,0,0,0.3);\n                    overflow: hidden;\n                }}\n                .header {{\n                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);\n                    color: white;\n                    padding: 40px;\n                    text-align: center;\n                }}\n                .header h1 {{\n                    font-size: 36px;\n                    margin-bottom: 10px;\n                    text-shadow: 2px 2px 4px rgba(0,0,0,0.2);\n                }}\n                .header p {{\n                    font-size: 18px;\n                    opacity: 0.9;\n                }}\n                .metrics-section {{\n                    padding: 40px;\n                    background: #f8f9fa;\n                }}\n                .metrics-grid {{\n                    display: grid;\n                    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));\n                    gap: 25px;\n                    margin-top: 20px;\n                }}\n                .metric-card {{\n                    background: white;\n                    padding: 25px;\n                    border-radius: 12px;\n                    box-shadow: 0 4px 15px rgba(0,0,0,0.1);\n                    text-align: center;\n                    transition: transform 0.3s ease;\n                    border-left: 5px solid #667eea;\n                }}\n                .metric-card:hover {{\n                    transform: translateY(-5px);\n                    box-shadow: 0 6px 20px rgba(0,0,0,0.15);\n                }}\n                .metric-label {{\n                    font-size: 14px;\n                    color: #666;\n                    text-transform: uppercase;\n                    letter-spacing: 1px;\n                    margin-bottom: 10px;\n                    font-weight: 600;\n                }}\n                .metric-value {{\n                    font-size: 32px;\n                    color: #667eea;\n                    font-weight: bold;\n                }}\n                .viz-section {{\n                    padding: 40px;\n                }}\n                .viz-section h2 {{\n                    color: #333;\n                    margin-bottom: 25px;\n                    font-size: 28px;\n                    border-bottom: 3px solid #667eea;\n                    padding-bottom: 10px;\n                }}\n                .viz-container {{\n                    text-align: center;\n                    background: white;\n                    padding: 20px;\n                    border-radius: 12px;\n                    box-shadow: 0 4px 15px rgba(0,0,0,0.1);\n                }}\n                .viz-container img {{\n                    max-width: 100%;\n                    height: auto;\n                    border-radius: 8px;\n                }}\n                .footer {{\n                    background: #2d3748;\n                    color: white;\n                    text-align: center;\n                    padding: 20px;\n                    font-size: 14px;\n                }}\n            </style>\n        </head>\n        <body>\n            <div class=\"container\">\n                <div class=\"header\">\n                    <h1> Housing Price Prediction Model</h1>\n                    <p>Comprehensive Performance Assessment Report</p>\n                </div>\n\n                <div class=\"metrics-section\">\n                    <h2 style=\"color: #333; font-size: 28px; margin-bottom: 10px;\"> Model Performance Metrics</h2>\n                    <div class=\"metrics-grid\">\n                        <div class=\"metric-card\">\n                            <div class=\"metric-label\">Mean Squared Error</div>\n                            <div class=\"metric-value\">{mse_score:.2f}</div>\n                        </div>\n                        <div class=\"metric-card\">\n                            <div class=\"metric-label\">Root MSE</div>\n                            <div class=\"metric-value\">{rmse_score:.2f}</div>\n                        </div>\n                        <div class=\"metric-card\">\n                            <div class=\"metric-label\">Mean Abs Error</div>\n                            <div class=\"metric-value\">{mae_score:.2f}</div>\n                        </div>\n                        <div class=\"metric-card\">\n                            <div class=\"metric-label\">R\u00b2 Score</div>\n                            <div class=\"metric-value\">{r2_value:.4f}</div>\n                        </div>\n                        <div class=\"metric-card\">\n                            <div class=\"metric-label\">MAPE</div>\n                            <div class=\"metric-value\">{mape_score:.2f}%</div>\n                        </div>\n                    </div>\n                </div>\n\n                <div class=\"viz-section\">\n                    <h2> Visual Analysis Dashboard</h2>\n                    <div class=\"viz-container\">\n                        <img src=\"data:image/png;base64,{visualization_base64}\" alt=\"Model Assessment Visualizations\">\n                    </div>\n                </div>\n\n                <div class=\"footer\">\n                    <p>Generated by MLOps Housing Price Prediction Pipeline | Gradient Boosting Model</p>\n                </div>\n            </div>\n        </body>\n        </html>\n        \"\"\"\n\n        # Save HTML report\n        with open(report_html.path, 'w', encoding='utf-8') as f:\n            f.write(html_content)\n\n        logger.info(f\"Assessment report saved to: {report_html.path}\")\n        logger.info(\"#\" * 70)\n        logger.info(\"MODEL ASSESSMENT COMPLETED SUCCESSFULLY\")\n        logger.info(\"#\" * 70)\n\n    except Exception as error:\n        logger.error(\"#\" * 70)\n        logger.error(\"ASSESSMENT FAILED\")\n        logger.error(\"#\" * 70)\n        logger.error(f\"Error: {str(error)}\")\n        raise\n\n"
+          ],
+          "image": "us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training"
+        }
+      },
+      "exec-load-dataset": {
+        "container": {
+          "args": [
+            "--executor_input",
+            "{{$}}",
+            "--function_to_execute",
+            "load_dataset"
+          ],
+          "command": [
+            "sh",
+            "-c",
+            "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location 'kfp==2.7.0' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\n",
+            "sh",
+            "-ec",
+            "program_path=$(mktemp -d)\n\nprintf \"%s\" \"$0\" > \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n",
+            "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef load_dataset(output_data: Output[Dataset]):\n    \"\"\"\n    Component to fetch housing data from Google Cloud Storage.\n\n    This component:\n    - Connects to GCS bucket\n    - Reads CSV file containing housing data\n    - Saves to output artifact for downstream processing\n\n    Args:\n        output_data: Dataset artifact to store raw housing data\n    \"\"\"\n    import sys\n    import fsspec\n    import pandas as pd\n    import logging\n\n    GCS_BUCKET = \"gs://mlops-housing-data-2025\"\n    DATA_FILE = \"Housing.csv\"\n\n    logging.basicConfig(level=logging.INFO)\n    logger = logging.getLogger(__name__)\n\n    try:\n        logger.info(\"=\"*60)\n        logger.info(\"INITIATING DATA LOAD OPERATION\")\n        logger.info(\"=\"*60)\n\n        # Construct full path to data file\n        data_source = f\"{GCS_BUCKET}/data/{DATA_FILE}\"\n        logger.info(f\"Data source location: {data_source}\")\n\n        # Read data from GCS\n        logger.info(\"Fetching data from cloud storage...\")\n        housing_df = pd.read_csv(data_source)\n\n        # Log dataset information\n        row_count, col_count = housing_df.shape\n        logger.info(f\"Successfully loaded dataset:\")\n        logger.info(f\"  - Rows: {row_count}\")\n        logger.info(f\"  - Columns: {col_count}\")\n        logger.info(f\"  - Column names: {list(housing_df.columns)}\")\n        logger.info(f\"  - Memory usage: {housing_df.memory_usage(deep=True).sum() / 1024:.2f} KB\")\n\n        # Write to output artifact\n        output_path = output_data.path\n        logger.info(f\"Writing dataset to artifact path: {output_path}\")\n        housing_df.to_csv(output_path, index=False)\n\n        logger.info(\"=\"*60)\n        logger.info(\"DATA LOAD COMPLETED SUCCESSFULLY\")\n        logger.info(\"=\"*60)\n\n    except FileNotFoundError as fnf_error:\n        logger.error(f\"Data file not found: {fnf_error}\")\n        logger.error(f\"Please verify bucket '{GCS_BUCKET}' exists and contains '{DATA_FILE}'\")\n        sys.exit(1)\n    except Exception as error:\n        logger.error(\"=\"*60)\n        logger.error(\"CRITICAL ERROR DURING DATA LOAD\")\n        logger.error(\"=\"*60)\n        logger.error(f\"Error type: {type(error).__name__}\")\n        logger.error(f\"Error message: {str(error)}\")\n        logger.error(\"Stack trace:\")\n        logger.error(traceback.format_exc())\n        sys.exit(1)\n\n"
+          ],
+          "image": "us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training"
+        }
+      },
+      "exec-preprocessing": {
+        "container": {
+          "args": [
+            "--executor_input",
+            "{{$}}",
+            "--function_to_execute",
+            "preprocessing"
+          ],
+          "command": [
+            "sh",
+            "-c",
+            "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location 'kfp==2.7.0' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\n",
+            "sh",
+            "-ec",
+            "program_path=$(mktemp -d)\n\nprintf \"%s\" \"$0\" > \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n",
+            "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef preprocessing(\n    raw_data: Input[Dataset],\n    processed_data: Output[Dataset],\n):\n    \"\"\"\n    Transforms raw housing data into ML-ready features.\n\n    Processing steps:\n    1. Remove any duplicate records\n    2. Handle missing values via dropping\n    3. Convert binary categorical features to numeric\n    4. Apply one-hot encoding to multi-category features\n    5. Normalize numeric features using StandardScaler\n\n    Args:\n        raw_data: Input dataset from data loading stage\n        processed_data: Output transformed dataset ready for model training\n    \"\"\"\n    from sklearn.preprocessing import StandardScaler\n    import pandas as pd\n    import numpy as np\n    import logging\n\n    logger = logging.getLogger(__name__)\n    logging.basicConfig(level=logging.INFO)\n\n    try:\n        logger.info(\"=\"*70)\n        logger.info(\"STARTING FEATURE ENGINEERING PIPELINE\")\n        logger.info(\"=\"*70)\n\n        # Load raw dataset\n        df = pd.read_csv(raw_data.path)\n        initial_rows = len(df)\n        logger.info(f\"Input dataset shape: {df.shape}\")\n        logger.info(f\"Columns: {list(df.columns)}\")\n\n        # Step 1: Remove duplicates\n        df = df.drop_duplicates()\n        dup_removed = initial_rows - len(df)\n        logger.info(f\"Removed {dup_removed} duplicate rows\")\n\n        # Step 2: Handle missing data - drop NaN rows\n        df = df.dropna()\n        rows_after_cleaning = len(df)\n        logger.info(f\"Dataset after NaN removal: {rows_after_cleaning} rows\")\n\n        # Step 3: Transform binary features (yes/no -> 1/0)\n        # Use reverse mapping for variation\n        binary_features = ['mainroad', 'guestroom', 'basement', \n                          'hotwaterheating', 'airconditioning', 'prefarea']\n\n        logger.info(\"Converting binary categorical features...\")\n        for feature in binary_features:\n            if feature in df.columns:\n                # Convert with lowercase first\n                df[feature] = df[feature].str.lower()\n                df[feature] = df[feature].replace({'yes': 1, 'no': 0})\n                logger.info(f\"  Encoded: {feature}\")\n\n        # Step 4: One-hot encode furnishing status\n        # Use prefix for different column naming\n        if 'furnishingstatus' in df.columns:\n            logger.info(\"Applying one-hot encoding to furnishingstatus...\")\n            df = pd.get_dummies(df, columns=['furnishingstatus'], \n                               prefix='furnish', drop_first=True)\n            logger.info(f\"  Created dummy variables: {[c for c in df.columns if c.startswith('furnish')]}\")\n\n        # Step 5: Feature scaling\n        logger.info(\"Normalizing numerical features...\")\n\n        # Separate target variable\n        target_col = 'price'\n        y_target = df[target_col].copy()\n        X_features = df.drop(columns=[target_col])\n\n        # Apply StandardScaler\n        scaler = StandardScaler()\n        X_scaled = scaler.fit_transform(X_features)\n\n        # Reconstruct dataframe\n        X_scaled_df = pd.DataFrame(\n            X_scaled, \n            columns=X_features.columns,\n            index=X_features.index\n        )\n\n        # Combine features with target\n        df_final = pd.concat([X_scaled_df, y_target], axis=1)\n\n        logger.info(f\"Final processed dataset shape: {df_final.shape}\")\n        logger.info(f\"Features scaled: {len(X_features.columns)}\")\n\n        # Save processed data\n        output_path = processed_data.path\n        df_final.to_csv(output_path, index=False)\n        logger.info(f\"Processed data saved to: {output_path}\")\n\n        logger.info(\"=\"*70)\n        logger.info(\"FEATURE ENGINEERING COMPLETED SUCCESSFULLY\")\n        logger.info(\"=\"*70)\n\n    except KeyError as ke:\n        logger.error(f\"Missing expected column: {ke}\")\n        raise\n    except Exception as error:\n        logger.error(\"=\"*70)\n        logger.error(\"ERROR IN FEATURE ENGINEERING\")\n        logger.error(\"=\"*70)\n        logger.error(f\"Error: {str(error)}\")\n        raise\n\n"
+          ],
+          "image": "us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training"
+        }
+      },
+      "exec-training": {
+        "container": {
+          "args": [
+            "--executor_input",
+            "{{$}}",
+            "--function_to_execute",
+            "training"
+          ],
+          "command": [
+            "sh",
+            "-c",
+            "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location 'kfp==2.7.0' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\n",
+            "sh",
+            "-ec",
+            "program_path=$(mktemp -d)\n\nprintf \"%s\" \"$0\" > \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n",
+            "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef training(\n    processed_data: Input[Dataset],\n    trained_model: Output[Model],\n    training_metrics: Output[Metrics],\n    model_params: dict\n):\n    \"\"\"\n    Builds and trains a Gradient Boosting Regressor for house price prediction.\n\n    This component:\n    - Splits data into train/validation sets\n    - Trains GradientBoostingRegressor model\n    - Evaluates on validation set\n    - Saves model and metrics\n\n    Args:\n        processed_data: Input preprocessed dataset\n        trained_model: Output artifact for trained model\n        training_metrics: Output metrics from training\n        model_params: Hyperparameters for model training\n    \"\"\"\n    import pandas as pd\n    import numpy as np\n    import joblib\n    import logging\n    from sklearn.ensemble import GradientBoostingRegressor\n    from sklearn.model_selection import train_test_split\n    from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score\n\n    logger = logging.getLogger(__name__)\n    logging.basicConfig(level=logging.INFO)\n\n    try:\n        logger.info(\"*\" * 70)\n        logger.info(\"MODEL TRAINING PIPELINE INITIATED\")\n        logger.info(\"*\" * 70)\n\n        # Load processed dataset\n        df = pd.read_csv(processed_data.path)\n        logger.info(f\"Loaded dataset with shape: {df.shape}\")\n\n        # Separate features and target\n        target_variable = 'price'\n        X = df.drop(columns=[target_variable])\n        y = df[target_variable]\n\n        logger.info(f\"Feature matrix shape: {X.shape}\")\n        logger.info(f\"Target vector shape: {y.shape}\")\n\n        # Split dataset - validation approach\n        random_seed = model_params.get('random_state', 42)\n        test_ratio = 0.2\n\n        X_train, X_val, y_train, y_val = train_test_split(\n            X, y, \n            test_size=test_ratio, \n            random_state=random_seed,\n            shuffle=True\n        )\n\n        logger.info(f\"Training set size: {len(X_train)} samples\")\n        logger.info(f\"Validation set size: {len(X_val)} samples\")\n\n        # Initialize Gradient Boosting model\n        logger.info(\"Configuring Gradient Boosting Regressor...\")\n        model = GradientBoostingRegressor(\n            n_estimators=model_params.get('n_estimators', 150),\n            learning_rate=model_params.get('learning_rate', 0.1),\n            max_depth=model_params.get('max_depth', 5),\n            min_samples_split=model_params.get('min_samples_split', 2),\n            min_samples_leaf=model_params.get('min_samples_leaf', 1),\n            random_state=random_seed,\n            verbose=0\n        )\n\n        logger.info(\"Model hyperparameters:\")\n        for param, value in model.get_params().items():\n            logger.info(f\"  {param}: {value}\")\n\n        # Train the model\n        logger.info(\"Training model on housing data...\")\n        model.fit(X_train, y_train)\n        logger.info(\"Model training completed!\")\n\n        # Generate predictions on validation set\n        y_pred_val = model.predict(X_val)\n\n        # Compute evaluation metrics\n        val_mse = mean_squared_error(y_val, y_pred_val)\n        val_rmse = np.sqrt(val_mse)\n        val_mae = mean_absolute_error(y_val, y_pred_val)\n        val_r2 = r2_score(y_val, y_pred_val)\n\n        # Log metrics to artifact\n        training_metrics.log_metric(\"validation_mse\", float(val_mse))\n        training_metrics.log_metric(\"validation_rmse\", float(val_rmse))\n        training_metrics.log_metric(\"validation_r2\", float(val_r2))\n\n        logger.info(\"=\" * 70)\n        logger.info(\"VALIDATION METRICS\")\n        logger.info(\"=\" * 70)\n        logger.info(f\"Mean Squared Error (MSE): {val_mse:.4f}\")\n        logger.info(f\"Root Mean Squared Error (RMSE): {val_rmse:.4f}\")\n        logger.info(f\"Mean Absolute Error (MAE): {val_mae:.4f}\")\n        logger.info(f\"R\u00b2 Score: {val_r2:.4f}\")\n        logger.info(\"=\" * 70)\n\n        # Persist trained model\n        model_path = trained_model.path\n        joblib.dump(model, model_path)\n        logger.info(f\"Trained model serialized to: {model_path}\")\n\n        logger.info(\"*\" * 70)\n        logger.info(\"MODEL TRAINING COMPLETED SUCCESSFULLY\")\n        logger.info(\"*\" * 70)\n\n    except Exception as error:\n        logger.error(\"*\" * 70)\n        logger.error(\"TRAINING FAILED\")\n        logger.error(\"*\" * 70)\n        logger.error(f\"Error: {str(error)}\")\n        raise\n\n"
+          ],
+          "image": "us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training"
+        }
+      }
+    }
+  },
+  "pipelineInfo": {
+    "description": "End-to-end ML pipeline for predicting housing prices using Gradient Boosting",
+    "name": "housing-price-prediction-pipeline"
+  },
+  "root": {
+    "dag": {
+      "outputs": {
+        "artifacts": {
+          "evaluation-assessment_metrics": {
+            "artifactSelectors": [
+              {
+                "outputArtifactKey": "assessment_metrics",
+                "producerSubtask": "evaluation"
+              }
+            ]
+          },
+          "training-training_metrics": {
+            "artifactSelectors": [
+              {
+                "outputArtifactKey": "training_metrics",
+                "producerSubtask": "training"
+              }
+            ]
+          }
+        }
+      },
+      "tasks": {
+        "evaluation": {
+          "cachingOptions": {
+            "enableCache": true
+          },
+          "componentRef": {
+            "name": "comp-evaluation"
+          },
+          "dependentTasks": [
+            "preprocessing",
+            "training"
+          ],
+          "inputs": {
+            "artifacts": {
+              "processed_data": {
+                "taskOutputArtifact": {
+                  "outputArtifactKey": "processed_data",
+                  "producerTask": "preprocessing"
+                }
+              },
+              "trained_model": {
+                "taskOutputArtifact": {
+                  "outputArtifactKey": "trained_model",
+                  "producerTask": "training"
+                }
+              }
+            }
+          },
+          "taskInfo": {
+            "name": "evaluation"
+          }
+        },
+        "load-dataset": {
+          "cachingOptions": {
+            "enableCache": true
+          },
+          "componentRef": {
+            "name": "comp-load-dataset"
+          },
+          "taskInfo": {
+            "name": "load-dataset"
+          }
+        },
+        "preprocessing": {
+          "cachingOptions": {
+            "enableCache": true
+          },
+          "componentRef": {
+            "name": "comp-preprocessing"
+          },
+          "dependentTasks": [
+            "load-dataset"
+          ],
+          "inputs": {
+            "artifacts": {
+              "raw_data": {
+                "taskOutputArtifact": {
+                  "outputArtifactKey": "output_data",
+                  "producerTask": "load-dataset"
+                }
+              }
+            }
+          },
+          "taskInfo": {
+            "name": "preprocessing"
+          }
+        },
+        "training": {
+          "cachingOptions": {
+            "enableCache": true
+          },
+          "componentRef": {
+            "name": "comp-training"
+          },
+          "dependentTasks": [
+            "preprocessing"
+          ],
+          "inputs": {
+            "artifacts": {
+              "processed_data": {
+                "taskOutputArtifact": {
+                  "outputArtifactKey": "processed_data",
+                  "producerTask": "preprocessing"
+                }
+              }
+            },
+            "parameters": {
+              "model_params": {
+                "runtimeValue": {
+                  "constant": {
+                    "learning_rate": 0.1,
+                    "max_depth": 5.0,
+                    "min_samples_leaf": 1.0,
+                    "min_samples_split": 2.0,
+                    "n_estimators": 150.0,
+                    "random_state": 42.0
+                  }
+                }
+              }
+            }
+          },
+          "taskInfo": {
+            "name": "training"
+          }
+        }
+      }
+    },
+    "outputDefinitions": {
+      "artifacts": {
+        "evaluation-assessment_metrics": {
+          "artifactType": {
+            "schemaTitle": "system.Metrics",
+            "schemaVersion": "0.0.1"
+          }
+        },
+        "training-training_metrics": {
+          "artifactType": {
+            "schemaTitle": "system.Metrics",
+            "schemaVersion": "0.0.1"
+          }
+        }
+      }
+    }
+  },
+  "schemaVersion": "2.1.0",
+  "sdkVersion": "kfp-2.7.0"
+}

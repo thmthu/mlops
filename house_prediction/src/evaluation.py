@@ -1,124 +1,321 @@
-from kfp.v2.dsl import component, Dataset, Model, Input, Output, Metrics, HTML
 import logging
-
-# Project configuration
-PROJECT_ID = "fiery-bay-480409-s5"
-REGION = "us-central1"
-REPOSITORY = "vertex-pipeline"
-IMAGE_NAME = "training"
-IMAGE_TAG = "latest"
-
-BASE_IMAGE = f"{REGION}-docker.pkg.dev/{PROJECT_ID}/{REPOSITORY}/{IMAGE_NAME}:{IMAGE_TAG}"
+from kfp.v2.dsl import Input, Output, Model, Dataset, Metrics, HTML, component
 
 
 @component(
-    base_image=BASE_IMAGE,
-    output_component_file="evaluation.yaml"
+    base_image="us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training"
 )
 def evaluation(
-    model: Input[Model],
-    preprocessed_dataset: Input[Dataset],
-    metrics: Output[Metrics],
-    html: Output[HTML]
+    trained_model: Input[Model],
+    processed_data: Input[Dataset],
+    assessment_metrics: Output[Metrics],
+    report_html: Output[HTML]
 ):
     """
-    Evaluates the model's performance and generates visualizations.
+    Comprehensive model evaluation with advanced visualizations.
+    
+    This component:
+    - Loads trained model and test data
+    - Generates predictions on full dataset
+    - Computes comprehensive metrics
+    - Creates advanced visualizations (residual plots, distribution plots)
+    - Generates HTML report
     
     Args:
-        model: Input trained model
-        preprocessed_dataset: Input preprocessed dataset
-        metrics: Output artifact for evaluation metrics
-        html: Output artifact for visualization HTML
+        trained_model: Input trained model artifact
+        processed_data: Input processed dataset
+        assessment_metrics: Output metrics artifact
+        report_html: Output HTML report with visualizations
     """
     import pandas as pd
+    import numpy as np
     import joblib
     import matplotlib.pyplot as plt
     import seaborn as sns
-    from sklearn.metrics import mean_squared_error, r2_score, mean_absolute_error
     import logging
     import base64
     from io import BytesIO
+    from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score, mean_absolute_percentage_error
 
+    logger = logging.getLogger(__name__)
+    logging.basicConfig(level=logging.INFO)
+    
     try:
-        logging.info("Starting model evaluation...")
+        logger.info("#" * 70)
+        logger.info("MODEL ASSESSMENT PHASE INITIATED")
+        logger.info("#" * 70)
         
-        # 1. Load the model and dataset
-        rf_model = joblib.load(model.path)
-        df = pd.read_csv(preprocessed_dataset.path)
-        logging.info(f"Loaded model and dataset with {len(df)} rows")
+        # Load model and dataset
+        model = joblib.load(trained_model.path)
+        df = pd.read_csv(processed_data.path)
+        logger.info(f"Model and dataset loaded successfully")
+        logger.info(f"Dataset shape: {df.shape}")
         
-        # 2. Make predictions
+        # Prepare data for prediction
         X = df.drop('price', axis=1)
-        y_true = df['price']
-        y_pred = rf_model.predict(X)
-        logging.info(f"Generated predictions for {len(y_pred)} samples")
+        y_actual = df['price']
         
-        # 3. Calculate metrics
-        mse = mean_squared_error(y_true, y_pred)
-        rmse = mean_squared_error(y_true, y_pred, squared=False)
-        mae = mean_absolute_error(y_true, y_pred)
-        r2 = r2_score(y_true, y_pred)
+        # Generate predictions
+        logger.info("Generating predictions on full dataset...")
+        y_predicted = model.predict(X)
         
-        # 4. Save the metrics.
-        metrics.log_metric("evaluation_mse", mse)
-        metrics.log_metric("evaluation_rmse", rmse)
-        metrics.log_metric("evaluation_mae", mae)
-        metrics.log_metric("evaluation_r2_score", r2)
+        # Calculate comprehensive metrics
+        mse_score = mean_squared_error(y_actual, y_predicted)
+        rmse_score = np.sqrt(mse_score)
+        mae_score = mean_absolute_error(y_actual, y_predicted)
+        r2_value = r2_score(y_actual, y_predicted)
+        mape_score = mean_absolute_percentage_error(y_actual, y_predicted) * 100
         
-        logging.info(f"Evaluation MSE: {mse:.2f}")
-        logging.info(f"Evaluation RMSE: {rmse:.2f}")
-        logging.info(f"Evaluation MAE: {mae:.2f}")
-        logging.info(f"Evaluation R2: {r2:.4f}")
+        # Calculate residuals
+        residuals = y_actual - y_predicted
         
-        # 5. Create visualizations - Actual vs Predicted plot
-        plt.figure(figsize=(10, 6))
-        plt.scatter(y_true, y_pred, alpha=0.5, edgecolors='k', linewidths=0.5)
-        plt.plot([y_true.min(), y_true.max()], [y_true.min(), y_true.max()], 'r--', lw=2)
-        plt.xlabel('Actual Price', fontsize=12)
-        plt.ylabel('Predicted Price', fontsize=12)
-        plt.title('Model Performance: Actual vs Predicted House Prices', fontsize=14)
-        plt.grid(True, alpha=0.3)
+        # Log metrics
+        assessment_metrics.log_metric("test_mse", float(mse_score))
+        assessment_metrics.log_metric("test_rmse", float(rmse_score))
+        assessment_metrics.log_metric("test_mae", float(mae_score))
+        assessment_metrics.log_metric("test_r2", float(r2_value))
+        assessment_metrics.log_metric("test_mape", float(mape_score))
         
-        # Save plot to base64 string
+        logger.info("=" * 70)
+        logger.info("PERFORMANCE METRICS")
+        logger.info("=" * 70)
+        logger.info(f"MSE: {mse_score:.2f}")
+        logger.info(f"RMSE: {rmse_score:.2f}")
+        logger.info(f"MAE: {mae_score:.2f}")
+        logger.info(f"R² Score: {r2_value:.6f}")
+        logger.info(f"MAPE: {mape_score:.2f}%")
+        logger.info("=" * 70)
+        
+        # Create visualizations with different style
+        sns.set_style("whitegrid")
+        fig, axes = plt.subplots(2, 2, figsize=(16, 12))
+        fig.suptitle('Model Assessment Dashboard - Housing Price Prediction', 
+                     fontsize=18, fontweight='bold', y=0.995)
+        
+        # Plot 1: Residual Plot
+        axes[0, 0].scatter(y_predicted, residuals, alpha=0.6, 
+                           c=residuals, cmap='coolwarm', edgecolors='black', linewidth=0.5)
+        axes[0, 0].axhline(y=0, color='red', linestyle='--', linewidth=2)
+        axes[0, 0].set_xlabel('Predicted Values', fontsize=12, fontweight='bold')
+        axes[0, 0].set_ylabel('Residuals', fontsize=12, fontweight='bold')
+        axes[0, 0].set_title('Residual Analysis Plot', fontsize=14, fontweight='bold')
+        axes[0, 0].grid(True, alpha=0.4)
+        
+        # Plot 2: Predicted vs Actual with density coloring
+        from scipy.stats import gaussian_kde
+        xy = np.vstack([y_actual, y_predicted])
+        z = gaussian_kde(xy)(xy)
+        scatter = axes[0, 1].scatter(y_actual, y_predicted, c=z, s=50, 
+                                      cmap='viridis', alpha=0.6, edgecolors='black', linewidth=0.3)
+        axes[0, 1].plot([y_actual.min(), y_actual.max()], 
+                        [y_actual.min(), y_actual.max()], 
+                        'r--', linewidth=2.5, label='Perfect Prediction')
+        axes[0, 1].set_xlabel('Actual House Prices', fontsize=12, fontweight='bold')
+        axes[0, 1].set_ylabel('Predicted House Prices', fontsize=12, fontweight='bold')
+        axes[0, 1].set_title('Prediction Accuracy Scatter', fontsize=14, fontweight='bold')
+        axes[0, 1].legend(loc='upper left', fontsize=10)
+        axes[0, 1].grid(True, alpha=0.4)
+        plt.colorbar(scatter, ax=axes[0, 1], label='Density')
+        
+        # Plot 3: Residual Distribution
+        axes[1, 0].hist(residuals, bins=40, color='skyblue', edgecolor='black', alpha=0.7)
+        axes[1, 0].axvline(x=0, color='red', linestyle='--', linewidth=2)
+        axes[1, 0].set_xlabel('Residual Value', fontsize=12, fontweight='bold')
+        axes[1, 0].set_ylabel('Frequency', fontsize=12, fontweight='bold')
+        axes[1, 0].set_title('Distribution of Prediction Errors', fontsize=14, fontweight='bold')
+        axes[1, 0].grid(True, alpha=0.4, axis='y')
+        
+        # Plot 4: Error Percentage Distribution
+        error_percentages = (residuals / y_actual) * 100
+        axes[1, 1].boxplot([error_percentages], vert=True, patch_artist=True,
+                           boxprops=dict(facecolor='lightgreen', alpha=0.7),
+                           medianprops=dict(color='red', linewidth=2),
+                           whiskerprops=dict(linewidth=1.5),
+                           capprops=dict(linewidth=1.5))
+        axes[1, 1].set_ylabel('Error Percentage (%)', fontsize=12, fontweight='bold')
+        axes[1, 1].set_title('Prediction Error Distribution (Box Plot)', fontsize=14, fontweight='bold')
+        axes[1, 1].grid(True, alpha=0.4, axis='y')
+        axes[1, 1].set_xticklabels(['Model Errors'])
+        
+        plt.tight_layout()
+        
+        # Convert plot to base64
         buffer = BytesIO()
-        plt.savefig(buffer, format='png', bbox_inches='tight')
+        plt.savefig(buffer, format='png', dpi=120, bbox_inches='tight')
         buffer.seek(0)
-        plot_base64 = base64.b64encode(buffer.read()).decode()
+        visualization_base64 = base64.b64encode(buffer.read()).decode('utf-8')
         plt.close()
         
-        # OPTIONAL: 6. Save the HTML report.
+        # Generate HTML report with different styling
         html_content = f"""
-        <html>
+        <!DOCTYPE html>
+        <html lang="en">
         <head>
-            <title>Model Evaluation Report</title>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Housing Price Model - Assessment Report</title>
             <style>
-                body {{ font-family: Arial, sans-serif; margin: 20px; }}
-                h1 {{ color: #333; }}
-                .metrics {{ background-color: #f0f0f0; padding: 15px; border-radius: 5px; }}
-                .metric {{ margin: 10px 0; }}
-                img {{ max-width: 100%; height: auto; }}
+                * {{
+                    margin: 0;
+                    padding: 0;
+                    box-sizing: border-box;
+                }}
+                body {{
+                    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    padding: 30px;
+                    color: #333;
+                }}
+                .container {{
+                    max-width: 1400px;
+                    margin: 0 auto;
+                    background: white;
+                    border-radius: 15px;
+                    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+                    overflow: hidden;
+                }}
+                .header {{
+                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    color: white;
+                    padding: 40px;
+                    text-align: center;
+                }}
+                .header h1 {{
+                    font-size: 36px;
+                    margin-bottom: 10px;
+                    text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+                }}
+                .header p {{
+                    font-size: 18px;
+                    opacity: 0.9;
+                }}
+                .metrics-section {{
+                    padding: 40px;
+                    background: #f8f9fa;
+                }}
+                .metrics-grid {{
+                    display: grid;
+                    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+                    gap: 25px;
+                    margin-top: 20px;
+                }}
+                .metric-card {{
+                    background: white;
+                    padding: 25px;
+                    border-radius: 12px;
+                    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+                    text-align: center;
+                    transition: transform 0.3s ease;
+                    border-left: 5px solid #667eea;
+                }}
+                .metric-card:hover {{
+                    transform: translateY(-5px);
+                    box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+                }}
+                .metric-label {{
+                    font-size: 14px;
+                    color: #666;
+                    text-transform: uppercase;
+                    letter-spacing: 1px;
+                    margin-bottom: 10px;
+                    font-weight: 600;
+                }}
+                .metric-value {{
+                    font-size: 32px;
+                    color: #667eea;
+                    font-weight: bold;
+                }}
+                .viz-section {{
+                    padding: 40px;
+                }}
+                .viz-section h2 {{
+                    color: #333;
+                    margin-bottom: 25px;
+                    font-size: 28px;
+                    border-bottom: 3px solid #667eea;
+                    padding-bottom: 10px;
+                }}
+                .viz-container {{
+                    text-align: center;
+                    background: white;
+                    padding: 20px;
+                    border-radius: 12px;
+                    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+                }}
+                .viz-container img {{
+                    max-width: 100%;
+                    height: auto;
+                    border-radius: 8px;
+                }}
+                .footer {{
+                    background: #2d3748;
+                    color: white;
+                    text-align: center;
+                    padding: 20px;
+                    font-size: 14px;
+                }}
             </style>
         </head>
         <body>
-            <h1>House Price Prediction - Model Evaluation Report</h1>
-            <div class="metrics">
-                <h2>Performance Metrics</h2>
-                <div class="metric"><strong>Mean Squared Error (MSE):</strong> {mse:.2f}</div>
-                <div class="metric"><strong>Root Mean Squared Error (RMSE):</strong> {rmse:.2f}</div>
-                <div class="metric"><strong>Mean Absolute Error (MAE):</strong> {mae:.2f}</div>
-                <div class="metric"><strong>R² Score:</strong> {r2:.4f}</div>
+            <div class="container">
+                <div class="header">
+                    <h1> Housing Price Prediction Model</h1>
+                    <p>Comprehensive Performance Assessment Report</p>
+                </div>
+                
+                <div class="metrics-section">
+                    <h2 style="color: #333; font-size: 28px; margin-bottom: 10px;"> Model Performance Metrics</h2>
+                    <div class="metrics-grid">
+                        <div class="metric-card">
+                            <div class="metric-label">Mean Squared Error</div>
+                            <div class="metric-value">{mse_score:.2f}</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Root MSE</div>
+                            <div class="metric-value">{rmse_score:.2f}</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Mean Abs Error</div>
+                            <div class="metric-value">{mae_score:.2f}</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">R² Score</div>
+                            <div class="metric-value">{r2_value:.4f}</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">MAPE</div>
+                            <div class="metric-value">{mape_score:.2f}%</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="viz-section">
+                    <h2> Visual Analysis Dashboard</h2>
+                    <div class="viz-container">
+                        <img src="data:image/png;base64,{visualization_base64}" alt="Model Assessment Visualizations">
+                    </div>
+                </div>
+                
+                <div class="footer">
+                    <p>Generated by MLOps Housing Price Prediction Pipeline | Gradient Boosting Model</p>
+                </div>
             </div>
-            <h2>Actual vs Predicted Prices</h2>
-            <img src="data:image/png;base64,{plot_base64}" alt="Actual vs Predicted Plot">
         </body>
         </html>
         """
         
-        with open(html.path, 'w') as f:
+        # Save HTML report
+        with open(report_html.path, 'w', encoding='utf-8') as f:
             f.write(html_content)
         
-        logging.info(f"Evaluation report saved to: {html.path}")
+        logger.info(f"Assessment report saved to: {report_html.path}")
+        logger.info("#" * 70)
+        logger.info("MODEL ASSESSMENT COMPLETED SUCCESSFULLY")
+        logger.info("#" * 70)
         
-    except Exception as e:
-        logging.error(f"Error in evaluation: {str(e)}")
+    except Exception as error:
+        logger.error("#" * 70)
+        logger.error("ASSESSMENT FAILED")
+        logger.error("#" * 70)
+        logger.error(f"Error: {str(error)}")
         raise

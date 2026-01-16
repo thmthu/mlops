@@ -9,9 +9,9 @@ sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
 
 # Import pipeline components with new names
 from src.load_dataset import load_dataset
-from src.feature_engineering import feature_engineering
-from src.model_builder import model_builder
-from src.model_assessment import model_assessment
+from src.preprocessing import preprocessing
+from src.training import training
+from src.evaluation import evaluation
 
 # Google Cloud Configuration
 # TODO: Update these values for your GCP project
@@ -62,13 +62,13 @@ def housing_price_ml_pipeline():
     load_task = load_dataset()
     
     # Step 2: Feature engineering on raw data
-    feature_task = feature_engineering(
+    feature_task = preprocessing(
         raw_data=load_task.outputs["output_data"]
     )
     
     # Step 3: Build and train model
     # Note: Using GradientBoosting with custom hyperparameters
-    train_task = model_builder(
+    train_task = training(
         processed_data=feature_task.outputs["processed_data"],
         model_params={
             "n_estimators": 150,
@@ -81,7 +81,7 @@ def housing_price_ml_pipeline():
     )
     
     # Step 4: Comprehensive model assessment
-    assess_task = model_assessment(
+    assess_task = evaluation(
         trained_model=train_task.outputs["trained_model"],
         processed_data=feature_task.outputs["processed_data"]
     )
@@ -111,7 +111,17 @@ def execute_pipeline():
         package_path=pipeline_json
     )
     
+    # Fix encoding issues on Windows by rewriting the JSON file with proper UTF-8 encoding
     print(f"✓ Pipeline compiled successfully!")
+    print(f"  Ensuring proper UTF-8 encoding...")
+    
+    import json
+    with open(pipeline_json, 'r', encoding='utf-8', errors='replace') as f:
+        pipeline_spec = json.load(f)
+    
+    with open(pipeline_json, 'w', encoding='utf-8') as f:
+        json.dump(pipeline_spec, f, indent=2, ensure_ascii=True)
+    
     print(f"✓ Specification saved to: {pipeline_json}")
     
     # Initialize Vertex AI
@@ -181,14 +191,4 @@ if __name__ == "__main__":
         print(f"  3. Docker image is built and pushed")
         print(f"  4. GCP authentication is configured")
         print("!" * 80)
-        raise
-    2. Update BASE_IMAGE in all component files (data_ingestion.py, preprocessing.py, training.py, evaluation.py)
-    3. Build and push the Docker image to Artifact Registry
-    4. Upload the Housing.csv dataset to your GCS bucket
-    5. Authenticate with gcloud CLI: gcloud auth application-default login
-    """
-    try:
-        compile_and_run_pipeline()
-    except Exception as e:
-        print(f"Error running pipeline: {str(e)}")
         raise

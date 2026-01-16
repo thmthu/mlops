@@ -9,8 +9,7 @@ DATA_FILE = "Housing.csv"
 
 
 @component(
-    base_image="us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-pipeline/training",
-    output_component_file="load_dataset.yaml"
+    base_image="us-central1-docker.pkg.dev/fiery-bay-480409-s5/vertex-ai-pipeline-example/training"
 )
 def load_dataset(output_data: Output[Dataset]):
     """
